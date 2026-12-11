@@ -38,6 +38,11 @@ export async function callDifyChat(params: CallDifyChatParams): Promise<CallDify
   const resolvedPartyMembers = (
     characterProfile?.party_members || partyMembers.join("、")
   ).trim();
+  const resolvedChatPalette = (
+    characterProfile?.chat_palette ||
+    (typeof extraInputs.chat_palette === "string" ? extraInputs.chat_palette : "") ||
+    ""
+  ).trim();
 
   const payload = {
     inputs: {
@@ -52,7 +57,7 @@ export async function callDifyChat(params: CallDifyChatParams): Promise<CallDify
       party_member_names: partyMembers.join("、"),
       public_summary: characterProfile?.public_summary || "",
       memory_log: characterProfile?.memory_log || "",
-      chat_palette: characterProfile?.chat_palette || "",
+      chat_palette: resolvedChatPalette,
       gm_note: combinedGmNote,
       chat_logs: chatLogs,
     },
