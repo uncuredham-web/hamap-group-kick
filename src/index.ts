@@ -5,7 +5,8 @@ import { AiKickRequestBody, Env } from "./types";
 function logEvent(
   level: "info" | "warn" | "error",
   step: string,
-  meta?: Record<string, unknown>
+  meta?: Record<string, unknown>,
+  summary?: string
 ): void {
   const entry: Record<string, unknown> = {
     ts: new Date().toISOString(),
@@ -17,13 +18,15 @@ function logEvent(
     entry.meta = meta;
   }
 
-  const line = JSON.stringify(entry);
+  const msg = summary || step;
+  const detail = JSON.stringify(entry);
+
   if (level === "error") {
-    console.error(line);
+    console.error(msg, detail);
   } else if (level === "warn") {
-    console.warn(line);
+    console.warn(msg, detail);
   } else {
-    console.log(line);
+    console.log(msg, detail);
   }
 }
 
@@ -52,41 +55,65 @@ export default {
     }
 
     if (request.method !== "POST") {
-      logEvent("warn", "method_not_allowed", {
-        method: request.method,
-        path: url.pathname,
-        elapsed_ms: Date.now() - startedAt,
-      });
+      const elapsedMs = Date.now() - startedAt;
+      logEvent(
+        "warn",
+        "method_not_allowed",
+        {
+          method: request.method,
+          path: url.pathname,
+          elapsed_ms: elapsedMs,
+        },
+        `405 Method Not Allowed (${request.method} ${url.pathname}, ${elapsedMs}ms)`
+      );
       return jsonResponse({ ok: false, error: "Method Not Allowed" }, 405, cors);
     }
 
     try {
       const body = (await request.json()) as AiKickRequestBody;
       const mode = body.mode || "ai_kick";
+      const targetCount = Array.isArray(body.targets) ? body.targets.length : 0;
 
-      logEvent("info", "request_received", {
-        mode,
-        path: url.pathname,
-        has_thread_id: Boolean(body.thread_id),
-        has_channel_id: Boolean(body.channel_id),
-        target_count: Array.isArray(body.targets) ? body.targets.length : 0,
-      });
+      logEvent(
+        "info",
+        "request_received",
+        {
+          mode,
+          path: url.pathname,
+          has_thread_id: Boolean(body.thread_id),
+          has_channel_id: Boolean(body.channel_id),
+          target_count: targetCount,
+        },
+        `REQ mode=${mode} targets=${targetCount} path=${url.pathname}`
+      );
 
       switch (mode) {
         case "ai_kick": {
           const result = await handleAiKick(body, env);
-          logEvent("info", "request_completed", {
-            mode,
-            elapsed_ms: Date.now() - startedAt,
-            result_count: result.results.length,
-          });
+          const elapsedMs = Date.now() - startedAt;
+          logEvent(
+            "info",
+            "request_completed",
+            {
+              mode,
+              elapsed_ms: elapsedMs,
+              result_count: result.results.length,
+            },
+            `RES 200 mode=${mode} results=${result.results.length} (${elapsedMs}ms)`
+          );
           return jsonResponse(result, 200, cors);
         }
         default: {
-          logEvent("warn", "unsupported_mode", {
-            mode: String(mode),
-            elapsed_ms: Date.now() - startedAt,
-          });
+          const elapsedMs = Date.now() - startedAt;
+          logEvent(
+            "warn",
+            "unsupported_mode",
+            {
+              mode: String(mode),
+              elapsed_ms: elapsedMs,
+            },
+            `RES 400 unsupported mode=${String(mode)} (${elapsedMs}ms)`
+          );
           return jsonResponse(
             { ok: false, error: `未対応のmodeです: ${String(mode)}` },
             400,
@@ -96,11 +123,17 @@ export default {
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      logEvent("error", "request_error", {
-        path: url.pathname,
-        elapsed_ms: Date.now() - startedAt,
-        error: message,
-      });
+      const elapsedMs = Date.now() - startedAt;
+      logEvent(
+        "error",
+        "request_error",
+        {
+          path: url.pathname,
+          elapsed_ms: elapsedMs,
+          error: message,
+        },
+        `ERR 500 ${message} (${elapsedMs}ms)`
+      );
       return jsonResponse({ ok: false, error: message }, 500, cors);
     }
   },

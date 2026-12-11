@@ -10,12 +10,21 @@ export async function handleAiKick(
   env: Env
 ): Promise<AiKickResponse> {
   const ctx = createLogContext();
-  logStep(ctx, "ai_kick_start", undefined, {
-    channel_id: body.channel_id || "",
-    thread_id: body.thread_id || "",
-    target_count: Array.isArray(body.targets) ? body.targets.length : 0,
-    connection_mode: body.inputs?.connection_mode || "local",
-  });
+  const targetCount = Array.isArray(body.targets) ? body.targets.length : 0;
+  const connectionMode = body.inputs?.connection_mode || "local";
+
+  logStep(
+    ctx,
+    "ai_kick_start",
+    undefined,
+    {
+      channel_id: body.channel_id || "",
+      thread_id: body.thread_id || "",
+      target_count: targetCount,
+      connection_mode: connectionMode,
+    },
+    `[${ctx.reqId}] START mode=ai_kick targets=${targetCount} conn=${connectionMode}`
+  );
 
   const targetChannelOrThreadId = (body.thread_id || body.channel_id || "").trim();
   if (!targetChannelOrThreadId) {
@@ -39,9 +48,13 @@ export async function handleAiKick(
     body.limit ?? DEFAULT_LOG_LIMIT,
     env.DISCORD_BOT_TOKEN
   );
-  logStep(ctx, "fetch_discord_logs", logFetchStart, {
-    log_count: logLines.length,
-  });
+  logStep(
+    ctx,
+    "fetch_discord_logs",
+    logFetchStart,
+    { log_count: logLines.length },
+    `[${ctx.reqId}] logs=${logLines.length}件 (${Date.now() - logFetchStart}ms)`
+  );
 
   const partyMembers = Array.isArray(body.party_members) ? body.party_members : [];
   const commonGmNote = body.gm_note || "";
@@ -53,10 +66,14 @@ export async function handleAiKick(
     const characterProfile = gasUrl
       ? await fetchCharacterSheetProfile(gasUrl, target.char_id)
       : null;
-    logStep(ctx, "fetch_gas_profile", gasStart, {
-      char_id: target.char_id,
-      found: Boolean(characterProfile),
-    });
+    const found = Boolean(characterProfile);
+    logStep(
+      ctx,
+      "fetch_gas_profile",
+      gasStart,
+      { char_id: target.char_id, found },
+      `[${ctx.reqId}] gas:${target.char_id} found=${found} (${Date.now() - gasStart}ms)`
+    );
 
     const resolvedCharName = (characterProfile?.char_name || target.char_name).trim();
     const resolvedAvatarUrl = (target.avatar_url || characterProfile?.avatar_url || "").trim();
@@ -72,11 +89,17 @@ export async function handleAiKick(
       commonGmNote,
       extraInputs,
     });
-    logStep(ctx, "call_dify_chat", difyStart, {
-      char_id: target.char_id,
-      answer_len: answer.length,
-      conversation_id: conversationId,
-    });
+    logStep(
+      ctx,
+      "call_dify_chat",
+      difyStart,
+      {
+        char_id: target.char_id,
+        answer_len: answer.length,
+        conversation_id: conversationId,
+      },
+      `[${ctx.reqId}] dify:${target.char_id} len=${answer.length} (${Date.now() - difyStart}ms)`
+    );
 
     let posted = false;
     if (answer.length > 0) {
@@ -89,10 +112,13 @@ export async function handleAiKick(
         content: answer,
       });
       posted = true;
-      logStep(ctx, "post_discord_webhook", postStart, {
-        char_id: target.char_id,
-        posted,
-      });
+      logStep(
+        ctx,
+        "post_discord_webhook",
+        postStart,
+        { char_id: target.char_id, posted },
+        `[${ctx.reqId}] post:${target.char_id} posted=${posted} (${Date.now() - postStart}ms)`
+      );
 
       logLines.push(`${resolvedCharName}: ${answer}`);
     }
@@ -106,9 +132,13 @@ export async function handleAiKick(
     });
   }
 
-  logStep(ctx, "ai_kick_done", undefined, {
-    result_count: results.length,
-  });
+  logStep(
+    ctx,
+    "ai_kick_done",
+    undefined,
+    { result_count: results.length },
+    `[${ctx.reqId}] DONE count=${results.length} total=${Date.now() - ctx.startedAt}ms`
+  );
 
   return {
     ok: true,
