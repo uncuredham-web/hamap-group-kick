@@ -2,12 +2,21 @@ import { DEFAULT_LOG_LIMIT, resolveDifyBaseUrl } from "../config";
 import { callDifyChat } from "../dify";
 import { fetchDiscordLogs, postToDiscordWebhook } from "../discord";
 import { fetchCharacterSheetProfile } from "../gas";
+import { createLogContext, logStep } from "../logger";
 import { AiKickRequestBody, AiKickResponse, CharacterKickResult, Env } from "../types";
 
 export async function handleAiKick(
   body: AiKickRequestBody,
   env: Env
 ): Promise<AiKickResponse> {
+  const ctx = createLogContext();
+  logStep(ctx, "ai_kick_start", undefined, {
+    channel_id: body.channel_id || "",
+    thread_id: body.thread_id || "",
+    target_count: Array.isArray(body.targets) ? body.targets.length : 0,
+    connection_mode: body.inputs?.connection_mode || "local",
+  });
+
   const targetChannelOrThreadId = (body.thread_id || body.channel_id || "").trim();
   if (!targetChannelOrThreadId) {
     throw new Error("thread_id または channel_id を指定してください。");
@@ -24,11 +33,15 @@ export async function handleAiKick(
 
   const gasUrl = (body.gas_url || body.inputs?.gas_url || env.GAS_WEBAPP_URL || "").trim();
 
+  const logFetchStart = Date.now();
   const logLines = await fetchDiscordLogs(
     targetChannelOrThreadId,
     body.limit ?? DEFAULT_LOG_LIMIT,
     env.DISCORD_BOT_TOKEN
   );
+  logStep(ctx, "fetch_discord_logs", logFetchStart, {
+    log_count: logLines.length,
+  });
 
   const partyMembers = Array.isArray(body.party_members) ? body.party_members : [];
   const commonGmNote = body.gm_note || "";
@@ -36,13 +49,19 @@ export async function handleAiKick(
   const results: CharacterKickResult[] = [];
 
   for (const target of body.targets) {
+    const gasStart = Date.now();
     const characterProfile = gasUrl
       ? await fetchCharacterSheetProfile(gasUrl, target.char_id)
       : null;
+    logStep(ctx, "fetch_gas_profile", gasStart, {
+      char_id: target.char_id,
+      found: Boolean(characterProfile),
+    });
 
     const resolvedCharName = (characterProfile?.char_name || target.char_name).trim();
     const resolvedAvatarUrl = (target.avatar_url || characterProfile?.avatar_url || "").trim();
 
+    const difyStart = Date.now();
     const { answer, conversationId } = await callDifyChat({
       baseUrl: difyBaseUrl,
       apiKey: env.DIFY_API_KEY,
@@ -53,9 +72,15 @@ export async function handleAiKick(
       commonGmNote,
       extraInputs,
     });
+    logStep(ctx, "call_dify_chat", difyStart, {
+      char_id: target.char_id,
+      answer_len: answer.length,
+      conversation_id: conversationId,
+    });
 
     let posted = false;
     if (answer.length > 0) {
+      const postStart = Date.now();
       await postToDiscordWebhook({
         webhookUrl: env.DISCORD_WEBHOOK_URL,
         threadId: body.thread_id,
@@ -64,8 +89,11 @@ export async function handleAiKick(
         content: answer,
       });
       posted = true;
+      logStep(ctx, "post_discord_webhook", postStart, {
+        char_id: target.char_id,
+        posted,
+      });
 
-      // 複数キャラ指定時に、直前の発言を次のキャラの会話文脈へ反映
       logLines.push(`${resolvedCharName}: ${answer}`);
     }
 
@@ -77,6 +105,10 @@ export async function handleAiKick(
       posted,
     });
   }
+
+  logStep(ctx, "ai_kick_done", undefined, {
+    result_count: results.length,
+  });
 
   return {
     ok: true,
