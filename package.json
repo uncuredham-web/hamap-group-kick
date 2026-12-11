@@ -1,0 +1,16 @@
+﻿{
+  "name": "hamap-group-kick",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SW2.5 group chat kick Worker (TypeScript) for Discord log fetch, Dify relay, and Webhook post",
+  "scripts": {
+    "dev": "npx wrangler dev",
+    "deploy": "npx wrangler deploy",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20260401.0",
+    "typescript": "^5.7.0",
+    "wrangler": "^4.0.0"
+  }
+}
