@@ -4,6 +4,7 @@ export interface ConnectionInputs {
   connection_mode?: ConnectionMode;
   tunnel_url?: string;
   vps_base_url?: string;
+  gas_url?: string;
   [key: string]: unknown;
 }
 
@@ -14,6 +15,7 @@ export interface Env {
   DIFY_LOCAL_BASE_URL?: string;
   DIFY_TUNNEL_BASE_URL?: string;
   DIFY_VPS_BASE_URL?: string;
+  GAS_WEBAPP_URL?: string;
   CORS_ORIGIN?: string;
 }
 
@@ -33,6 +35,7 @@ export interface AiKickRequestBody {
   targets: TargetCharacter[];
   gm_note?: string;
   limit?: number;
+  gas_url?: string;
   inputs?: ConnectionInputs;
 }
 

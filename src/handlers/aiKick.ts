@@ -1,6 +1,7 @@
 import { DEFAULT_LOG_LIMIT, resolveDifyBaseUrl } from "../config";
 import { callDifyChat } from "../dify";
 import { fetchDiscordLogs, postToDiscordWebhook } from "../discord";
+import { fetchCharacterSheetProfile } from "../gas";
 import { AiKickRequestBody, AiKickResponse, CharacterKickResult, Env } from "../types";
 
 export async function handleAiKick(
@@ -21,6 +22,8 @@ export async function handleAiKick(
     throw new Error("Difyの接続先URLが解決できませんでした。");
   }
 
+  const gasUrl = (body.gas_url || body.inputs?.gas_url || env.GAS_WEBAPP_URL || "").trim();
+
   const logLines = await fetchDiscordLogs(
     targetChannelOrThreadId,
     body.limit ?? DEFAULT_LOG_LIMIT,
@@ -33,10 +36,18 @@ export async function handleAiKick(
   const results: CharacterKickResult[] = [];
 
   for (const target of body.targets) {
+    const characterProfile = gasUrl
+      ? await fetchCharacterSheetProfile(gasUrl, target.char_id)
+      : null;
+
+    const resolvedCharName = (characterProfile?.char_name || target.char_name).trim();
+    const resolvedAvatarUrl = (target.avatar_url || characterProfile?.avatar_url || "").trim();
+
     const { answer, conversationId } = await callDifyChat({
       baseUrl: difyBaseUrl,
       apiKey: env.DIFY_API_KEY,
       target,
+      characterProfile,
       partyMembers,
       chatLogs: logLines.join("\n"),
       commonGmNote,
@@ -48,19 +59,19 @@ export async function handleAiKick(
       await postToDiscordWebhook({
         webhookUrl: env.DISCORD_WEBHOOK_URL,
         threadId: body.thread_id,
-        username: target.char_name,
-        avatarUrl: target.avatar_url,
+        username: resolvedCharName,
+        avatarUrl: resolvedAvatarUrl,
         content: answer,
       });
       posted = true;
 
       // 複数キャラ指定時に、直前の発言を次のキャラの会話文脈へ反映
-      logLines.push(`${target.char_name}: ${answer}`);
+      logLines.push(`${resolvedCharName}: ${answer}`);
     }
 
     results.push({
       char_id: target.char_id,
-      char_name: target.char_name,
+      char_name: resolvedCharName,
       answer,
       conversation_id: conversationId,
       posted,
