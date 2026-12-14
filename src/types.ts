@@ -39,6 +39,33 @@ export interface AiKickRequestBody {
   inputs?: ConnectionInputs;
 }
 
+export type PostSpeakerType = "npc" | "system";
+
+export interface SheetStateUpdateInput {
+  enabled?: boolean;
+  target_all?: boolean;
+  char_ids?: string[];
+  current_scene?: string;
+  party_members?: string;
+  new_memory_log?: string;
+  new_public_summary?: string;
+}
+
+export interface NpcPostRequestBody {
+  mode: "npc_post";
+  speaker_type?: PostSpeakerType;
+  channel_id?: string;
+  thread_id?: string;
+  username: string;
+  avatar_url?: string;
+  content: string;
+  format_as_quote?: boolean;
+  gas_url?: string;
+  sheet_update?: SheetStateUpdateInput;
+}
+
+export type WorkerRequestBody = AiKickRequestBody | NpcPostRequestBody;
+
 export interface DiscordMessage {
   id: string;
   content: string;
@@ -64,4 +91,14 @@ export interface AiKickResponse {
   mode: "ai_kick";
   target_channel_or_thread_id: string;
   results: CharacterKickResult[];
+}
+
+export interface NpcPostResponse {
+  ok: true;
+  mode: "npc_post";
+  target_channel_or_thread_id: string;
+  posted: boolean;
+  sheet_updated: boolean;
+  updated_char_ids: string[];
+  updated_fields: string[];
 }

@@ -1,6 +1,7 @@
 ﻿import { buildCorsHeaders } from "./config";
 import { handleAiKick } from "./handlers/aiKick";
-import { AiKickRequestBody, Env } from "./types";
+import { handleNpcPost } from "./handlers/npcPost";
+import { AiKickRequestBody, Env, NpcPostRequestBody, WorkerRequestBody } from "./types";
 
 function logEvent(
   level: "info" | "warn" | "error",
@@ -70,9 +71,12 @@ export default {
     }
 
     try {
-      const body = (await request.json()) as AiKickRequestBody;
+      const body = (await request.json()) as WorkerRequestBody;
       const mode = body.mode || "ai_kick";
-      const targetCount = Array.isArray(body.targets) ? body.targets.length : 0;
+      const targetCount =
+        mode === "ai_kick" && Array.isArray((body as AiKickRequestBody).targets)
+          ? (body as AiKickRequestBody).targets.length
+          : 0;
 
       logEvent(
         "info",
@@ -89,7 +93,7 @@ export default {
 
       switch (mode) {
         case "ai_kick": {
-          const result = await handleAiKick(body, env);
+          const result = await handleAiKick(body as AiKickRequestBody, env);
           const elapsedMs = Date.now() - startedAt;
           logEvent(
             "info",
@@ -100,6 +104,21 @@ export default {
               result_count: result.results.length,
             },
             `RES 200 mode=${mode} results=${result.results.length} (${elapsedMs}ms)`
+          );
+          return jsonResponse(result, 200, cors);
+        }
+        case "npc_post": {
+          const result = await handleNpcPost(body as NpcPostRequestBody, env);
+          const elapsedMs = Date.now() - startedAt;
+          logEvent(
+            "info",
+            "request_completed",
+            {
+              mode,
+              elapsed_ms: elapsedMs,
+              sheet_updated: result.sheet_updated,
+            },
+            `RES 200 mode=${mode} sheet_updated=${result.sheet_updated} (${elapsedMs}ms)`
           );
           return jsonResponse(result, 200, cors);
         }

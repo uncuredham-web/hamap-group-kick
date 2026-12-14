@@ -12,8 +12,38 @@ export interface CharacterSheetProfile {
   avatar_url: string;
 }
 
+export interface UpdateCharacterSheetParams {
+  char_id?: string;
+  char_ids?: string[];
+  target_all?: boolean;
+  current_scene?: string;
+  party_members?: string;
+  new_memory_log?: string;
+  new_public_summary?: string;
+  last_check_result?: string;
+  append_mode?: boolean;
+}
+
+export interface UpdateCharacterSheetResult {
+  ok: boolean;
+  updated_char_ids?: string[];
+  updated_fields?: string[];
+  error?: string;
+}
+
 const profileCache = new Map<string, { expiresAt: number; data: CharacterSheetProfile }>();
 const CACHE_TTL_MS = 60 * 1000;
+
+export function invalidateProfileCache(gasUrl?: string, charIds?: string[]): void {
+  if (!gasUrl || !charIds || charIds.length === 0) {
+    profileCache.clear();
+    return;
+  }
+  const base = gasUrl.trim();
+  for (const id of charIds) {
+    profileCache.delete(`${base}::${id.trim()}`);
+  }
+}
 
 export async function fetchCharacterSheetProfile(
   gasUrl: string,
@@ -62,4 +92,43 @@ export async function fetchCharacterSheetProfile(
 
   profileCache.set(cacheKey, { expiresAt: now + CACHE_TTL_MS, data: profile });
   return profile;
+}
+
+export async function updateCharacterSheetState(
+  gasUrl: string,
+  params: UpdateCharacterSheetParams
+): Promise<UpdateCharacterSheetResult> {
+  const base = (gasUrl || "").trim();
+  if (!base) {
+    throw new Error("GAS_WEBAPP_URL が設定されていません。");
+  }
+
+  const res = await fetch(base, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      append_mode: true,
+      ...params,
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`GASシート更新失敗 (${res.status}): ${errText}`);
+  }
+
+  const json = (await res.json()) as UpdateCharacterSheetResult;
+  if (!json.ok) {
+    throw new Error(`GASシート更新エラー: ${json.error || "unknown error"}`);
+  }
+
+  if (params.target_all) {
+    invalidateProfileCache();
+  } else {
+    invalidateProfileCache(base, json.updated_char_ids || params.char_ids || (params.char_id ? [params.char_id] : []));
+  }
+
+  return json;
 }
